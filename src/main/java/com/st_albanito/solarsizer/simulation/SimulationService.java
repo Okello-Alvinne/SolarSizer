@@ -31,6 +31,11 @@ public class SimulationService {
             0.045, 0.042, 0.040, 0.042, 0.048, 0.060, // 12:00 - 17:00
             0.075, 0.082, 0.078, 0.065, 0.048, 0.031  // 18:00 - 23:00
     };
+    private static final String[] MONTH_NAMES = {
+            "JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE",
+            "JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER",
+            "DECEMBER"
+    };
 
     private final ProjectRepository projectRepository;
     private final SimulationRepository simulationRepository;
@@ -458,5 +463,46 @@ public class SimulationService {
 
     private BigDecimal bd(double value, int scale) {
         return BigDecimal.valueOf(value).setScale(scale, RoundingMode.HALF_UP);
+    }
+
+    @Transactional(readOnly = true)
+    public List<simulationMonthlyDto>   getMonthlySimulations(User currentUser,UUID simulationId){
+        if(simulationRepository.findByIdAndProjectUserId(simulationId,currentUser.getId()).isEmpty()){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Unable to Retrieve Simulation");
+        }
+        List<SimulationHourly> rows = simulationHourlyRepository.findByIdSimulationIdOrderByIdMonthAscIdHourAsc(simulationId);
+        Map<Short , List<SimulationHourly>>byMonth = rows.stream()
+                .collect(Collectors.groupingBy(r->r.getId().getMonth(), TreeMap::new, Collectors.toList()));
+        List<simulationMonthlyDto> result = new ArrayList<>(12);
+
+        for(Map.Entry<Short, List<SimulationHourly>> entry : byMonth.entrySet()){
+            short month = entry.getKey();
+            List<SimulationHourly> monthRows = entry.getValue();
+            int days = DAYS_IN_MONTH[month-1];
+
+            double factor = days/1000.0;
+
+            double pvKwh = monthRows.stream().mapToDouble(r->r.getPvW().doubleValue()).sum()*factor;
+            double loadKwh = monthRows.stream().mapToDouble(r->r.getLoadW().doubleValue()).sum()*factor;
+            double importKwh = monthRows.stream().mapToDouble(r->r.getGridImportW().doubleValue()).sum()*factor;
+            double exportKwh = monthRows.stream().mapToDouble(r->r.getGridExportW().doubleValue()).sum()*factor;
+            double unmetKwh = monthRows.stream().mapToDouble(r->r.getUnmetW().doubleValue()).sum()*factor;
+            double avgSoc = monthRows.stream()
+                    .mapToDouble(r->r.getBatterySocPct().doubleValue())
+                    .average().orElse(0.0);
+            result.add(new simulationMonthlyDto(
+                    month,
+                    MONTH_NAMES[month-1],
+                    days,
+                    bd(pvKwh,1),
+                    bd(loadKwh,1),
+                    bd(importKwh,1),
+                    bd(exportKwh,1),
+                    bd(unmetKwh,1),
+                    bd(avgSoc,1)
+
+            ));
+        }
+        return result;
     }
 }

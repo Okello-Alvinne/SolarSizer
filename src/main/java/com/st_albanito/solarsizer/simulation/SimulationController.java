@@ -52,6 +52,13 @@ public class SimulationController {
     ) {
         return ResponseEntity.ok(simulationService.getSimulationHourly(currentUser, simulationId, month));
     }
+    @GetMapping("/simulations/{simulationId}/monthly")
+    public ResponseEntity<List<simulationMonthlyDto>> getMonthlySimulations(
+            @AuthenticationPrincipal User currentUser,
+            @PathVariable(name = "simulationId") UUID simulationId
+    ){
+        return ResponseEntity.ok(simulationService.getMonthlySimulations(currentUser,simulationId));
+    }
 
     @DeleteMapping("/simulations/{simulationId}")
     public ResponseEntity<Void> deleteSimulation(
